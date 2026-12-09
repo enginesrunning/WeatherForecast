@@ -1,0 +1,9 @@
+WeatherReport - third-party data, assets and packages
+=====================================================
+
+Natural Earth
+  Data:    10m raster "Cross Blended Hypso with Shaded Relief, Ocean Bottom and Drainages" (HYP_HR_SR_OB_DR);
+           1:10m vectors (admin-0 countries, land, minor islands, lakes)
+  Used in: Assets/_Project/Art/Globe/globe_geo_*.jpg and globe_pol_*.jpg
+  Licence: Public domain. "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."
+  Source:  https://www.naturalearthdata.com/
