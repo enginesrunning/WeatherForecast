@@ -7,3 +7,12 @@ Natural Earth
   Used in: Assets/_Project/Art/Globe/globe_geo_*.jpg and globe_pol_*.jpg
   Licence: Public domain. "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com."
   Source:  https://www.naturalearthdata.com/
+           Also 1:10m Europe supplement rivers and lakes (ne_10m_rivers_europe, ne_10m_lakes_europe)
+           and 1:10m rivers and lake centerlines, used in Assets/_Project/Art/GlobeDetail/.
+
+ETOPO 2022 15 Arc-Second Global Relief Model
+  Data:    15 arc-second surface elevation tiles N45-N75, W030-E030
+  Used in: Assets/_Project/Art/GlobeDetail/detail_*.jpg (terrain shading)
+  Licence: Free for any scientific, personal or commercial use.
+  Citation: NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global
+            Relief Model. NOAA National Centers for Environmental Information. DOI: 10.25921/fd45-gt74

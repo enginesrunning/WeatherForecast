@@ -136,3 +136,10 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# WeatherReport: big generated data, rebuilt by the scripts in tools/
+/tools/data_raw/
+/tools/data_work/
+/Assets/StreamingAssets/GlobeTiles/
+__pycache__/
+*.part

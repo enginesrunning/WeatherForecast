@@ -1,0 +1,20 @@
+name: weatherreport-tools
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - gdal
+  - rasterio
+  - pyproj
+  - shapely
+  - numpy
+  - scipy
+  - pillow
+  - matplotlib
+  - xarray
+  - netcdf4
+  - jsonschema
+  - pytest
+  - pip
+  - pip:
+      - "cdsapi>=0.7.7"

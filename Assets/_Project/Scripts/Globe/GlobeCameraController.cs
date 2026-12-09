@@ -8,7 +8,8 @@ namespace WeatherReport.Globe
     /// Orbits the camera around the globe, Google Earth style.
     /// Zoom: mouse wheel (towards the cursor), + and - (towards the screen centre).
     /// Rotate: left-button drag, W A S D or arrow keys. H: back to the home view.
-    /// The camera always looks at the centre of the globe, north up. Input over the map-mode bar is ignored.
+    /// Far away the camera looks straight down at the globe, north up; close in it tilts forward a little,
+    /// so 3D mountains show. Input over the map-mode bar is ignored.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class GlobeCameraController : MonoBehaviour
@@ -23,6 +24,13 @@ namespace WeatherReport.Globe
         [SerializeField] private float minAltitude = 3f;
         [SerializeField] private float maxAltitude = 400f;
         [SerializeField] private float maxLatitude = 85f;
+
+        [Header("Tilt (like HOI4 / EU4: the view leans forward as you zoom in close)")]
+        [Tooltip("Tilt in degrees at the closest zoom. 0 = always look straight down.")]
+        [Range(0f, 60f)]
+        [SerializeField] private float maxTilt = 35f;
+        [Tooltip("Altitude where tilting starts (globe units, 1 unit = about 63.7 km).")]
+        [SerializeField] private float tiltStartAltitude = 25f;
 
         [Header("Feel")]
         [Range(0.05f, 0.5f)]
@@ -131,8 +139,18 @@ namespace WeatherReport.Globe
             longitude = Mathf.Repeat(longitude + 180f, 360f) - 180f;
             altitude = Mathf.Clamp(altitude, minAltitude, maxAltitude);
 
-            transform.position = GlobeBuilder.LatLonToPosition(latitude, longitude, GlobeBuilder.Radius + altitude);
-            transform.LookAt(Vector3.zero, Vector3.up);
+            // The point the camera looks at, on the surface, and its local "up" and "north".
+            Vector3 target = GlobeBuilder.LatLonToPosition(latitude, longitude);
+            Vector3 up = target.normalized;
+            Vector3 north = Vector3.ProjectOnPlane(Vector3.up, up).normalized;
+
+            // Lean back towards the south as we get close, keeping the target in the middle of the screen.
+            float closeness = Mathf.InverseLerp(tiltStartAltitude, minAltitude, altitude);
+            float tilt = maxTilt * Mathf.SmoothStep(0f, 1f, closeness) * Mathf.Deg2Rad;
+            Vector3 offset = up * Mathf.Cos(tilt) - north * Mathf.Sin(tilt);
+
+            transform.position = target + offset * altitude;
+            transform.rotation = Quaternion.LookRotation(target - transform.position, north);
 
             // Keep depth precision good when close to the surface.
             cam.nearClipPlane = Mathf.Max(0.05f, altitude * 0.1f);

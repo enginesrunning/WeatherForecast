@@ -355,25 +355,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WeatherReport.Globe.GlobeBuilder
   baseMaterial: {fileID: 2100000, guid: 755f1644f3ad6c9488298343a903c35d, type: 2}
-  geographicTiles:
-  - {fileID: 2800000, guid: 7f669e88feddf6a47bef4875bc912c38, type: 3}
-  - {fileID: 2800000, guid: a133210e163d0bd4aa82b5a15ae5bcd5, type: 3}
-  - {fileID: 2800000, guid: e339131180d736040b2f48ba3e8991d1, type: 3}
-  - {fileID: 2800000, guid: 6546fc0f15a11e24db4cde69da562076, type: 3}
-  - {fileID: 2800000, guid: 34f3b93b9532f2746965145c4802b126, type: 3}
-  - {fileID: 2800000, guid: 717d55e1e8650d54f94f8b21b5366519, type: 3}
-  - {fileID: 2800000, guid: 044581c50cba5484eb448d7392fe9d25, type: 3}
-  - {fileID: 2800000, guid: 17bd3b5ad802c974bbbea2d3d2e9feed, type: 3}
-  politicalTiles:
-  - {fileID: 2800000, guid: e1012f555261ffe439f52b0bae26f32d, type: 3}
-  - {fileID: 2800000, guid: 79e860de903aaca4da6ecb797e3ffc3a, type: 3}
-  - {fileID: 2800000, guid: 2e3978c409b066e4296bf57b78128cf0, type: 3}
-  - {fileID: 2800000, guid: b5d95a3bfd4e2fc4ab672e55b72901af, type: 3}
-  - {fileID: 2800000, guid: 2cf7a39b5c4d7ae41837a1f5684f3505, type: 3}
-  - {fileID: 2800000, guid: c30bba5b63ad8e44898de3f9476cdf0d, type: 3}
-  - {fileID: 2800000, guid: 3fcb1d604678e614c8a8405f5c5691cd, type: 3}
-  - {fileID: 2800000, guid: ca329ed5f662aec44b04e90c299a93aa, type: 3}
-  segmentsPerTile: 96
+  tileFolder: GlobeTiles
+  detail: 1
+  maxLoadsInFlight: 6
+  maxCachedTiles: 300
+  liftPerLevel: 0.002
+  exaggerationNear: 6
+  exaggerationFar: 15
+  nearAltitude: 3
+  farAltitude: 400
+  skirtDepth: 0.4
 --- !u!4 &726513587
 Transform:
   m_ObjectHideFlags: 0
@@ -545,6 +536,8 @@ MonoBehaviour:
   minAltitude: 3
   maxAltitude: 400
   maxLatitude: 85
+  maxTilt: 35
+  tiltStartAltitude: 25
   zoomStep: 0.15
   keyboardSpeed: 0.6
 --- !u!1 &2067207950
