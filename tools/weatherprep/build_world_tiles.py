@@ -1,7 +1,7 @@
 """Build the streaming globe tile pyramid (geographic + political map modes) for the whole world.
 
 Level 0 is the world in 4 x 2 tiles of 90 degrees; every level splits each tile into 4.
-Each tile is 1024 x 1024 px in plain latitude/longitude, plus a 65 x 65 height grid for 3D terrain. Tiles with no land are skipped from level 3 on
+Each tile is 1024 x 1024 px in plain latitude/longitude, plus a 129 x 129 height grid for 3D terrain. Tiles with no land are skipped from level 3 on
 (the globe shows the parent tile there). Level 5 is about 300 m per pixel at the equator.
 
 Sources (all public domain or free for any use):
@@ -17,7 +17,9 @@ Options:
   --max-level N     deepest level to build (default 5; 3 is a quick preview)
   --workers N       parallel processes (default: CPU cores - 1, at most 8)
   --region W S E N  only build tiles inside this box (for testing), e.g. --region -30 30 45 75
-  --only geo|pol    rebuild only one map mode's pictures, e.g. after changing how the geographic map looks
+  --only geo|pol|height   rebuild only one kind of file, e.g. --only height after changing --height-grid
+  --height-grid N   heights per tile edge for 3D mountains (default 129; 65 is lighter for weak PCs)
+  --geo-borders     draw country borders on the geographic map too (off by default; the political map has them)
 """
 import argparse
 import json
@@ -40,7 +42,7 @@ GEOJSON_DIR = NE_DIR / "geojson"
 OUT = REPO / "Assets" / "StreamingAssets" / "GlobeTiles"
 
 TILE = 1024
-HEIGHT_GRID = 65          # heights per tile edge for the 3D mesh (64 x 64 quads)
+HEIGHT_GRID = 129         # default heights per tile edge for the 3D mesh (128 x 128 quads); see --height-grid
 GEOJSON_URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/{}.geojson"
 LAYERS = ["ne_10m_land", "ne_10m_minor_islands", "ne_10m_lakes", "ne_10m_lakes_europe",
           "ne_10m_admin_0_countries", "ne_10m_rivers_lake_centerlines", "ne_10m_rivers_europe",
@@ -145,7 +147,7 @@ def plan_tiles(max_level, region, land_tree, land_geoms):
 W = {}
 
 
-def init_worker(vrt_path, ne_path, kinds):
+def init_worker(vrt_path, ne_path, kinds, geo_borders, height_grid):
     import rasterio
     import shapely
     from shapely.geometry import shape
@@ -196,6 +198,8 @@ def init_worker(vrt_path, ne_path, kinds):
     W["rivers"] = line_index(explode_lines(rivers, boundary=False))
     W["rivers_extra"] = line_index(explode_lines(rivers_extra, boundary=False))
     W["kinds"] = set(kinds)
+    W["geo_borders"] = geo_borders
+    W["height_grid"] = height_grid
     W["etopo"] = rasterio.open(vrt_path)
     W["ne"] = rasterio.open(ne_path)
 
@@ -264,6 +268,19 @@ def render_tile(task):
     size = TILE + 2 * PAD
     inner = (slice(PAD, PAD + TILE), slice(PAD, PAD + TILE))
 
+    # Height grid for the 3D mesh: one height per mesh corner, each the average of the ground around it.
+    # Grid cells are centred on the corners, so neighbouring tiles agree exactly along shared edges.
+    grid = W["height_grid"]
+    half = span / (grid - 1) / 2
+    heights = warp(W["etopo"], [1], (w - half, s - half, e + half, n + half), grid,
+                   Resampling.average, -99999)[0]
+    hd = OUT / "height" / str(level)
+    hd.mkdir(parents=True, exist_ok=True)
+    # grid x grid little-endian 16-bit integers, metres above sea level, first row = northern edge.
+    np.clip(np.round(heights), -32768, 32767).astype("<i2").tofile(hd / f"{row}_{col}.bytes")
+    if not (W["kinds"] & {"geo", "pol"}):
+        return task
+
     # Elevation and shading. ETOPO is 240 px/degree; shrink with averaging, grow with bilinear.
     z = warp(W["etopo"], [1], padded, size, Resampling.average if ppd < 240 else Resampling.bilinear, -99999)[0]
     cell_m = 111_320.0 / ppd
@@ -272,11 +289,6 @@ def render_tile(task):
     shade_sea = hillshade(z, padded[3], ppd, exaggeration * 0.27)[inner][..., None]
     z = z[inner]
 
-    # Height grid for the 3D mesh: one height per mesh corner, each the average of the ground around it.
-    # Grid cells are centred on the corners, so neighbouring tiles agree exactly along shared edges.
-    half = span / (HEIGHT_GRID - 1) / 2
-    heights = warp(W["etopo"], [1], (w - half, s - half, e + half, n + half), HEIGHT_GRID,
-                   Resampling.average, -99999)[0]
 
     # Base colours: Natural Earth (60 px/degree), blurred by ~1.6 of its pixels so its own shading fades.
     ne = warp(W["ne"], [1, 2, 3], padded, size, Resampling.average if ppd < 60 else Resampling.bilinear, None)
@@ -352,22 +364,19 @@ def render_tile(task):
         a = rgba[..., 3:4] / 255
         return base * (1 - a) + rgba[..., :3] * a
 
-    # Geographic map: nature only (rivers, coasts), no country borders.
-    geo = over(geo, line_layer([
+    geo_layers = [
         (rivers_extra, (0.36, 0.55, 0.72, 0.9), 0.9),
         (rivers, (0.30, 0.50, 0.70, 1.0), 1.4),
-        (coast, (0.20, 0.32, 0.42, 0.9), 1.0),
-    ]))
+    ]
+    if W["geo_borders"]:
+        geo_layers.append((borders, (0.32, 0.22, 0.16, 0.6), 1.3))
+    geo_layers.append((coast, (0.20, 0.32, 0.42, 0.9), 1.0))
+    geo = over(geo, line_layer(geo_layers))
     if "pol" in W["kinds"]:
         pol = over(pol, line_layer([
             (borders, (0.33, 0.33, 0.33, 0.95), 1.4),
             (coast, (0.20, 0.32, 0.42, 0.9), 1.0),
         ]))
-
-    hd = OUT / "height" / str(level)
-    hd.mkdir(parents=True, exist_ok=True)
-    # 65 x 65 little-endian 16-bit integers, metres above sea level, first row = northern edge.
-    np.clip(np.round(heights), -32768, 32767).astype("<i2").tofile(hd / f"{row}_{col}.bytes")
 
     for kind, img in (("geo", geo), ("pol", pol)):
         if kind not in W["kinds"]:
@@ -385,15 +394,20 @@ def main():
     parser.add_argument("--max-level", type=int, default=5)
     parser.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
     parser.add_argument("--region", type=float, nargs=4, metavar=("W", "S", "E", "N"))
-    parser.add_argument("--only", choices=["geo", "pol"],
-                        help="rebuild only the geographic or only the political pictures (height maps are always written)")
+    parser.add_argument("--only", choices=["geo", "pol", "height"],
+                        help="rebuild only one kind of file: geographic pictures, political pictures, or height maps "
+                             "(height maps are written in every run)")
+    parser.add_argument("--height-grid", type=int, default=HEIGHT_GRID,
+                        help="heights per tile edge for the 3D mesh (default %(default)s)")
+    parser.add_argument("--geo-borders", action="store_true",
+                        help="draw country borders on the geographic map too (the political map always has them)")
     args = parser.parse_args()
 
     if not NE_RASTER.exists():
         sys.exit(f"Missing {NE_RASTER}. Extract HYP_HR_SR_OB_DR.zip into {NE_DIR}.")
     download_geojson()
     vrt = build_vrt()
-    ne_clean = clean_natural_earth()
+    ne_clean = clean_natural_earth() if args.only != "height" else NE_RASTER
 
     import shapely
     from shapely.geometry import shape
@@ -408,7 +422,7 @@ def main():
 
     start = time.time()
     done = 0
-    with ProcessPoolExecutor(max_workers=args.workers, initializer=init_worker, initargs=(str(vrt), str(ne_clean), [args.only] if args.only else ["geo", "pol"])) as pool:
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=init_worker, initargs=(str(vrt), str(ne_clean), [args.only] if args.only else ["geo", "pol"], args.geo_borders, args.height_grid)) as pool:
         for fut in as_completed([pool.submit(render_tile, t) for t in tasks]):
             fut.result()
             done += 1
@@ -419,9 +433,9 @@ def main():
     # Manifest: which tiles exist on each level, so the game knows where it can zoom further.
     levels = []
     for level in range(args.max_level + 1):
-        d = OUT / "geo" / str(level)
-        levels.append({"tiles": sorted(p.stem for p in d.glob("*.jpg")) if d.exists() else []})
-    (OUT / "tiles.json").write_text(json.dumps({"tileSize": TILE, "heightGrid": HEIGHT_GRID, "maxLevel": args.max_level, "levels": levels}),
+        d = OUT / ("height" if args.only == "height" else "geo") / str(level)
+        levels.append({"tiles": sorted(p.stem for p in d.glob("*.bytes" if args.only == "height" else "*.jpg")) if d.exists() else []})
+    (OUT / "tiles.json").write_text(json.dumps({"tileSize": TILE, "heightGrid": args.height_grid, "maxLevel": args.max_level, "levels": levels}),
                                     encoding="utf-8")
     print(f"Done in {(time.time() - start) / 60:.1f} min. Tiles are in {OUT}")
 

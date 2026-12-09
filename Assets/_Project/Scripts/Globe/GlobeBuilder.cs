@@ -53,6 +53,10 @@ namespace WeatherReport.Globe
         [SerializeField] private float farAltitude = 400f;
         [Tooltip("How far the hidden walls under tile edges reach down, so no gaps show between tiles.")]
         [SerializeField] private float skirtDepth = 0.4f;
+        [Tooltip("New 3D tile meshes built per frame. Lower = smoother frame rate, sharp tiles appear a bit later.")]
+        [SerializeField] private int maxMeshBuildsPerFrame = 4;
+        [Tooltip("3D tile meshes kept in memory (each about 0.7 MB with 129 x 129 heights).")]
+        [SerializeField] private int maxCachedMeshes = 400;
 
         public MapMode CurrentMode { get; private set; } = MapMode.Geographic;
 
@@ -90,6 +94,7 @@ namespace WeatherReport.Globe
         private readonly List<long> visibleRoots = new List<long>();
         private readonly Vector3[] samples = new Vector3[9];
         private int inFlight;
+        private int meshBuildsThisFrame;
 
         public void SetMode(MapMode mode)
         {
@@ -149,6 +154,7 @@ namespace WeatherReport.Globe
 
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             UpdateTerrainScale();
+            meshBuildsThisFrame = 0;
             wanted.Clear();
             covers.Clear();
             drawFull.Clear();
@@ -167,7 +173,7 @@ namespace WeatherReport.Globe
             wanted.Sort((a, b) => LevelOf(a).CompareTo(LevelOf(b)));
             foreach (long key in wanted)
             {
-                if (IsReady(key)) { drawFull.Add(key); continue; }
+                if (IsDrawable(key)) { drawFull.Add(key); continue; }
                 RequestLoad(key);
                 long fallback = ReadyAncestor(key);
                 if (fallback >= 0) drawFlat.Add(fallback);
@@ -287,6 +293,7 @@ namespace WeatherReport.Globe
             int segments = heightGrid > 1 ? heightGrid - 1 : n.level == 0 ? 64 : n.level == 1 ? 48 : 32;
             mesh = BuildTerrainPatch(n, segments, LoadHeights(n));
             meshes[key] = mesh;
+            meshBuildsThisFrame++;
             return mesh;
         }
 
@@ -396,12 +403,16 @@ namespace WeatherReport.Globe
 
         private void EvictOldMeshes()
         {
-            if (meshes.Count <= 800) return;
-            var old = new List<long>();
+            if (meshes.Count <= maxCachedMeshes) return;
+            var old = new List<KeyValuePair<long, int>>();
             foreach (var entry in meshLastUsed)
-                if (entry.Value < Time.frameCount - 300) old.Add(entry.Key);
-            foreach (long key in old)
+                if (entry.Value < Time.frameCount - 30 && LevelOf(entry.Key) > 0) old.Add(entry);
+            old.Sort((a, b) => a.Value.CompareTo(b.Value));   // least recently used first
+
+            int toRemove = meshes.Count - (int)(maxCachedMeshes * 0.9f);
+            for (int i = 0; i < toRemove && i < old.Count; i++)
             {
+                long key = old[i].Key;
                 if (meshes.TryGetValue(key, out Mesh m)) Destroy(m);
                 meshes.Remove(key);
                 meshLastUsed.Remove(key);
@@ -409,6 +420,16 @@ namespace WeatherReport.Globe
         }
 
         private bool IsReady(long key) => cache.ContainsKey(TextureKey(CurrentMode, key));
+
+        /// <summary>Texture loaded and 3D mesh built (building at most a few new meshes per frame).</summary>
+        private bool IsDrawable(long key)
+        {
+            if (!IsReady(key)) return false;
+            if (meshes.ContainsKey(key)) return true;
+            if (meshBuildsThisFrame >= maxMeshBuildsPerFrame) return false;
+            GetMesh(key);
+            return true;
+        }
 
         private long ReadyAncestor(long key)
         {

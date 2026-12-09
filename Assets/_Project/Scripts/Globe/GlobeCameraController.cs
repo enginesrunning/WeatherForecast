@@ -7,7 +7,9 @@ namespace WeatherReport.Globe
     /// <summary>
     /// Orbits the camera around the globe, Google Earth style.
     /// Zoom: mouse wheel (towards the cursor), + and - (towards the screen centre).
-    /// Rotate: left-button drag, W A S D or arrow keys. H: back to the home view.
+    /// Move: left-button drag, W A S D or arrow keys (relative to the direction you are facing).
+    /// Turn the view: hold the right button and drag left or right. Tilt: right button, drag up or down.
+    /// N: face north with the default tilt again. H: back to the home view.
     /// Far away the camera looks straight down at the globe, north up; close in it tilts forward a little,
     /// so 3D mountains show. Input over the map-mode bar is ignored.
     /// </summary>
@@ -37,11 +39,20 @@ namespace WeatherReport.Globe
         [SerializeField] private float zoomStep = 0.15f;
         [Tooltip("Keyboard rotation, in screen heights per second.")]
         [SerializeField] private float keyboardSpeed = 0.6f;
+        [Tooltip("Degrees the view turns per pixel of right-button drag (left/right).")]
+        [SerializeField] private float turnSpeed = 0.25f;
+        [Tooltip("Degrees the view tilts per pixel of right-button drag (up/down).")]
+        [SerializeField] private float tiltSpeed = 0.2f;
+        [Tooltip("Most the view can lean towards the horizon, in degrees.")]
+        [Range(30f, 75f)]
+        [SerializeField] private float maxTotalTilt = 70f;
 
         private Camera cam;
         private float latitude, longitude, altitude;
-        private Vector2 lastMouse;
-        private bool dragging;
+        private float heading;          // direction the view faces, in degrees clockwise from north
+        private float extraTilt;        // tilt added by the player on top of the automatic zoom tilt, in degrees
+        private Vector2 lastMouse, lastTurnMouse;
+        private bool dragging, turning;
 
         private void Awake()
         {
@@ -55,6 +66,8 @@ namespace WeatherReport.Globe
             latitude = homeLatitude;
             longitude = homeLongitude;
             altitude = homeAltitude;
+            heading = 0f;
+            extraTilt = 0f;
             Apply();
         }
 
@@ -80,6 +93,17 @@ namespace WeatherReport.Globe
                     Rotate(-(pos - lastMouse) / Screen.height);
                     lastMouse = pos;
                 }
+
+                // Right button: turn the view around the point in the middle of the screen.
+                if (mouse.rightButton.wasPressedThisFrame && !overUI) { turning = true; lastTurnMouse = pos; }
+                if (mouse.rightButton.wasReleasedThisFrame) turning = false;
+                if (turning)
+                {
+                    heading = Mathf.Repeat(heading + (pos.x - lastTurnMouse.x) * turnSpeed, 360f);
+                    // Dragging up leans the view towards the horizon; down looks more straight down.
+                    extraTilt = Mathf.Clamp(extraTilt + (pos.y - lastTurnMouse.y) * tiltSpeed, -maxTotalTilt, maxTotalTilt);
+                    lastTurnMouse = pos;
+                }
             }
 
             if (keyboard != null)
@@ -95,6 +119,7 @@ namespace WeatherReport.Globe
                 if (keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadPlusKey.wasPressedThisFrame) ZoomAt(centre, 1f - zoomStep);
                 if (keyboard.minusKey.wasPressedThisFrame || keyboard.numpadMinusKey.wasPressedThisFrame) ZoomAt(centre, 1f / (1f - zoomStep));
                 if (keyboard.hKey.wasPressedThisFrame) GoHome();
+                if (keyboard.nKey.wasPressedThisFrame) { heading = 0f; extraTilt = 0f; }
             }
 
             Apply();
@@ -107,9 +132,14 @@ namespace WeatherReport.Globe
             float visibleHeight = 2f * altitude * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float visibleDegrees = Mathf.Min(visibleHeight / GlobeBuilder.Radius * Mathf.Rad2Deg, 120f);
 
-            latitude += screenFraction.y * visibleDegrees;
+            // Screen right/up are turned by the heading; convert them to east/north on the ground.
+            float h = heading * Mathf.Deg2Rad;
+            float north = screenFraction.y * Mathf.Cos(h) - screenFraction.x * Mathf.Sin(h);
+            float east = screenFraction.x * Mathf.Cos(h) + screenFraction.y * Mathf.Sin(h);
+
+            latitude += north * visibleDegrees;
             float cosLat = Mathf.Max(Mathf.Cos(latitude * Mathf.Deg2Rad), 0.1f);
-            longitude += screenFraction.x * visibleDegrees / cosLat;
+            longitude += east * visibleDegrees / cosLat;
         }
 
         /// <summary>Zooms so that the place under <paramref name="screenPoint"/> stays under it (like Google Maps).</summary>
@@ -143,14 +173,19 @@ namespace WeatherReport.Globe
             Vector3 target = GlobeBuilder.LatLonToPosition(latitude, longitude);
             Vector3 up = target.normalized;
             Vector3 north = Vector3.ProjectOnPlane(Vector3.up, up).normalized;
+            // The direction the view faces: north turned clockwise by the heading.
+            Vector3 facing = Quaternion.AngleAxis(heading, up) * north;
 
-            // Lean back towards the south as we get close, keeping the target in the middle of the screen.
+            // Lean back (away from the facing direction) as we get close, keeping the target mid-screen.
             float closeness = Mathf.InverseLerp(tiltStartAltitude, minAltitude, altitude);
-            float tilt = maxTilt * Mathf.SmoothStep(0f, 1f, closeness) * Mathf.Deg2Rad;
-            Vector3 offset = up * Mathf.Cos(tilt) - north * Mathf.Sin(tilt);
+            float autoTilt = maxTilt * Mathf.SmoothStep(0f, 1f, closeness);
+            float tiltDegrees = Mathf.Clamp(autoTilt + extraTilt, 0f, maxTotalTilt);
+            extraTilt = tiltDegrees - autoTilt;   // so dragging back works immediately at the limits
+            float tilt = tiltDegrees * Mathf.Deg2Rad;
+            Vector3 offset = up * Mathf.Cos(tilt) - facing * Mathf.Sin(tilt);
 
             transform.position = target + offset * altitude;
-            transform.rotation = Quaternion.LookRotation(target - transform.position, north);
+            transform.rotation = Quaternion.LookRotation(target - transform.position, facing);
 
             // Keep depth precision good when close to the surface.
             cam.nearClipPlane = Mathf.Max(0.05f, altitude * 0.1f);
