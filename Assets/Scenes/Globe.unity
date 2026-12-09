@@ -360,7 +360,7 @@ MonoBehaviour:
   maxLoadsInFlight: 6
   maxCachedTiles: 300
   liftPerLevel: 0.002
-  exaggerationNear: 2.5
+  exaggerationNear: 9
   exaggerationFar: 15
   nearAltitude: 3
   farAltitude: 400
