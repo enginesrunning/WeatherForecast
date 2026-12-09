@@ -360,11 +360,13 @@ MonoBehaviour:
   maxLoadsInFlight: 6
   maxCachedTiles: 300
   liftPerLevel: 0.002
-  exaggerationNear: 6
+  exaggerationNear: 2.5
   exaggerationFar: 15
   nearAltitude: 3
   farAltitude: 400
   skirtDepth: 0.4
+  maxMeshBuildsPerFrame: 4
+  maxCachedMeshes: 400
 --- !u!4 &726513587
 Transform:
   m_ObjectHideFlags: 0
@@ -540,6 +542,9 @@ MonoBehaviour:
   tiltStartAltitude: 25
   zoomStep: 0.15
   keyboardSpeed: 0.6
+  turnSpeed: 0.25
+  tiltSpeed: 0.2
+  maxTotalTilt: 70
 --- !u!1 &2067207950
 GameObject:
   m_ObjectHideFlags: 0
