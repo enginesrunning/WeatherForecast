@@ -268,7 +268,9 @@ namespace WeatherReport.Globe
         {
             if (!cache.TryGetValue(TextureKey(CurrentMode, key), out CachedTile tile)) return;
             tile.lastUsed = Time.frameCount;
+            Node n = MakeNode(key);
             props.SetTexture("_BaseMap", tile.texture);
+            props.SetVector("_TileRect", new Vector4(n.west, n.south, n.span, 0f));   // for the city lights at night
             props.SetFloat("_HeightMul", flat ? 0f : 1f);
             props.SetFloat("_Sink", flat ? 0.02f : 0f);
             Graphics.DrawMesh(GetMesh(key), Matrix4x4.identity, material, gameObject.layer, null, 0, props);
