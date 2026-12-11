@@ -4,24 +4,28 @@ using UnityEngine;
 namespace WeatherReport.Globe
 {
     /// <summary>
-    /// The sun for the globe. Works out where the sun stands for a date and time (UTC), lights the globe
-    /// (day side, a soft dusk band, night side with city lights) and can play time forward.
+    /// The game clock and the sun. Holds the game's date and time (UTC), runs it forward at one of five speeds
+    /// (it starts running by itself when the game starts), works out where the sun stands and lights the globe:
+    /// day side, a soft dusk band, night side with city lights.
     /// Sets the shader globals read by WeatherReport/GlobeTile; without this component the globe stays fully lit.
     /// City lights come from Resources/Globe/NightLights.png (made by tools/weatherprep/build_night_lights.py).
     /// </summary>
     public class SunClock : MonoBehaviour
     {
-        [Header("Time (UTC)")]
-        [Tooltip("Start at the real current time. Off: start at the date and hour below.")]
-        [SerializeField] private bool startAtCurrentTime = true;
-        [SerializeField] private int startYear = 2026;
-        [Range(1, 12)] [SerializeField] private int startMonth = 6;
-        [Range(1, 31)] [SerializeField] private int startDay = 21;
-        [Range(0f, 24f)] [SerializeField] private float startHourUtc = 12f;
+        [Header("Start date (UTC)")]
+        [SerializeField] private int startYear = 2002;
+        [Range(1, 12)] [SerializeField] private int startMonth = 12;
+        [Range(1, 31)] [SerializeField] private int startDay = 30;
+        [Tooltip("Hour of the start day, UTC. 0 = midnight: Europe starts in the dark and sees sunrise a few seconds in.")]
+        [Range(0f, 24f)] [SerializeField] private float startHourUtc = 0f;
 
         [Header("Playback")]
-        [Tooltip("Real seconds that one day of globe time takes while playing.")]
-        [Min(1f)] [SerializeField] private float secondsPerDay = 20f;
+        [Tooltip("Time runs as soon as the game starts. Off: the game starts paused.")]
+        [SerializeField] private bool playOnStart = true;
+        [Tooltip("Real seconds one day takes at each speed, slowest (speed 1) first.")]
+        [SerializeField] private float[] secondsPerDayAtSpeed = { 60f, 40f, 20f, 10f, 4f };
+        [Tooltip("Speed at the start, 1 = slowest.")]
+        [Min(1)] [SerializeField] private int startSpeed = 3;
 
         [Header("Look (can be changed during Play)")]
         [Tooltip("Brightness of the night side compared with day: faint moonlight, so the continents stay readable.")]
@@ -43,6 +47,7 @@ namespace WeatherReport.Globe
         private const double Deg = Math.PI / 180.0;
 
         private DateTime time;
+        private int speed;
         private bool playing;
         private bool animating;
         private DateTime animFrom, animTo;
@@ -66,11 +71,24 @@ namespace WeatherReport.Globe
         /// <summary>True while time is moving (playing freely or animating to a target).</summary>
         public bool IsPlaying => playing || animating;
 
-        public float SecondsPerDay
+        /// <summary>Number of speeds (5 by default).</summary>
+        public int SpeedCount => Mathf.Max(1, secondsPerDayAtSpeed?.Length ?? 0);
+
+        /// <summary>Current speed, 1 (slowest) to <see cref="SpeedCount"/>.</summary>
+        public int Speed
         {
-            get => secondsPerDay;
-            set => secondsPerDay = Mathf.Max(1f, value);
+            get => speed;
+            set => speed = Mathf.Clamp(value, 1, SpeedCount);
         }
+
+        /// <summary>Real seconds one day of game time takes at the current speed.</summary>
+        public float SecondsPerDay =>
+            secondsPerDayAtSpeed != null && secondsPerDayAtSpeed.Length > 0
+                ? Mathf.Max(0.5f, secondsPerDayAtSpeed[Mathf.Clamp(speed, 1, secondsPerDayAtSpeed.Length) - 1])
+                : 20f;
+
+        public void SpeedUp() => Speed = speed + 1;
+        public void SlowDown() => Speed = speed - 1;
 
         /// <summary>Latitude (x) and longitude (y), in degrees, of the point where the sun is straight overhead right now.</summary>
         public Vector2 Subsolar { get; private set; }
@@ -137,16 +155,20 @@ namespace WeatherReport.Globe
 
         private void Awake()
         {
-            time = startAtCurrentTime
-                ? DateTime.UtcNow
-                : new DateTime(startYear, startMonth, Mathf.Min(startDay, DateTime.DaysInMonth(startYear, startMonth)),
-                               0, 0, 0, DateTimeKind.Utc).AddHours(startHourUtc);
+            time = new DateTime(startYear, startMonth, Mathf.Min(startDay, DateTime.DaysInMonth(startYear, startMonth)),
+                                0, 0, 0, DateTimeKind.Utc).AddHours(startHourUtc);
+            Speed = startSpeed;
 
             nightLights = Resources.Load<Texture2D>("Globe/NightLights");
             if (nightLights == null)
                 Debug.LogWarning("City lights not found (Resources/Globe/NightLights.png). " +
                                  "Run tools/weatherprep/build_night_lights.py; the night side stays dark until then.");
             UpdateSun();
+        }
+
+        private void Start()
+        {
+            if (playOnStart) Play();
         }
 
         private void Update()
@@ -160,7 +182,7 @@ namespace WeatherReport.Globe
             }
             else if (playing)
             {
-                SetTime(time.AddDays(Time.deltaTime / secondsPerDay));
+                SetTime(time.AddDays(Time.deltaTime / SecondsPerDay));
             }
 
             // Every frame, so changes to the look settings show immediately.

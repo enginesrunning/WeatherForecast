@@ -143,3 +143,6 @@ crashlytics-build.properties
 /Assets/StreamingAssets/GlobeTiles/
 __pycache__/
 *.part
+# ERA5 weather data, made by tools/weatherprep/build_temperature.py (large; rebuild locally)
+/Assets/StreamingAssets/Weather/
+/Assets/StreamingAssets/Weather.meta

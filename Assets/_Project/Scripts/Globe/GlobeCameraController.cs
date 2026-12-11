@@ -11,7 +11,7 @@ namespace WeatherReport.Globe
     /// Turn the view: hold the right button and drag left or right. Tilt: right button, drag up or down.
     /// N: face north with the default tilt again. H: back to the home view.
     /// Far away the camera looks straight down at the globe, north up; close in it tilts forward a little,
-    /// so 3D mountains show. Input over the map-mode bar and the day/night panel is ignored.
+    /// so 3D mountains show. Input over the map-mode bar and the date bar is ignored.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class GlobeCameraController : MonoBehaviour

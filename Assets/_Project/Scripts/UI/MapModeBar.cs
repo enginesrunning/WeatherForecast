@@ -11,6 +11,8 @@ namespace WeatherReport.UI
     /// Map-mode bar in the bottom-right corner, like the map-mode buttons in HOI4 and EU4.
     /// One small icon button per map mode; the active one is highlighted; hovering shows its name and hotkey.
     /// Keys: 1-9 pick a mode by position, Q and E go to the previous and next mode (SRS 3.1).
+    /// Map modes added to the code after the scene was saved get a button automatically, named after the mode,
+    /// with the icon Resources/UI/icon_mapmode_&lt;mode&gt;.png if there is one.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public class MapModeBar : MonoBehaviour
@@ -45,6 +47,18 @@ namespace WeatherReport.UI
             foreach (MapModeBar instance in Instances)
                 if (instance.IsPointerOver(screenPoint)) return true;
             return false;
+        }
+
+        private void Awake()
+        {
+            var list = new List<Entry>(entries);
+            foreach (MapMode mode in Enum.GetValues(typeof(MapMode)))
+                if (!list.Exists(e => e.mode == mode))
+                    list.Add(new Entry { mode = mode, displayName = mode.ToString() });
+            foreach (Entry entry in list)
+                if (entry.icon == null)
+                    entry.icon = Resources.Load<Texture2D>($"UI/icon_mapmode_{entry.mode.ToString().ToLowerInvariant()}");
+            entries = list.ToArray();
         }
 
         private void OnEnable() => Instances.Add(this);

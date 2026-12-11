@@ -7,11 +7,15 @@ using UnityEngine.Networking;
 
 namespace WeatherReport.Globe
 {
-    /// <summary>The ways the map can be drawn. Weather modes (temperature, pressure, ...) are added here later.</summary>
+    /// <summary>
+    /// The ways the map can be drawn. Weather modes (Temperature, later pressure, ...) draw the geographic
+    /// map underneath and lay their own colours over it (see TemperatureLayer).
+    /// </summary>
     public enum MapMode
     {
         Geographic,
         Political,
+        Temperature,
     }
 
     /// <summary>
@@ -95,6 +99,11 @@ namespace WeatherReport.Globe
         private readonly Vector3[] samples = new Vector3[9];
         private int inFlight;
         private int meshBuildsThisFrame;
+
+        /// <summary>Which tile pictures a map mode draws on: political for Political, geographic for all others.</summary>
+        public static MapMode PictureMode(MapMode mode) => mode == MapMode.Political ? MapMode.Political : MapMode.Geographic;
+
+        private MapMode Pictures => PictureMode(CurrentMode);
 
         public void SetMode(MapMode mode)
         {
@@ -266,7 +275,7 @@ namespace WeatherReport.Globe
 
         private void Draw(long key, bool flat)
         {
-            if (!cache.TryGetValue(TextureKey(CurrentMode, key), out CachedTile tile)) return;
+            if (!cache.TryGetValue(TextureKey(Pictures, key), out CachedTile tile)) return;
             tile.lastUsed = Time.frameCount;
             Node n = MakeNode(key);
             props.SetTexture("_BaseMap", tile.texture);
@@ -421,7 +430,7 @@ namespace WeatherReport.Globe
             }
         }
 
-        private bool IsReady(long key) => cache.ContainsKey(TextureKey(CurrentMode, key));
+        private bool IsReady(long key) => cache.ContainsKey(TextureKey(Pictures, key));
 
         /// <summary>Texture loaded and 3D mesh built (building at most a few new meshes per frame).</summary>
         private bool IsDrawable(long key)
@@ -447,9 +456,9 @@ namespace WeatherReport.Globe
 
         private void RequestLoad(long key)
         {
-            long texKey = TextureKey(CurrentMode, key);
+            long texKey = TextureKey(Pictures, key);
             if (loading.Contains(texKey) || inFlight >= maxLoadsInFlight) return;
-            StartCoroutine(Load(CurrentMode, key, pinned: false));
+            StartCoroutine(Load(Pictures, key, pinned: false));
         }
 
         private IEnumerator Load(MapMode mode, long key, bool pinned)
