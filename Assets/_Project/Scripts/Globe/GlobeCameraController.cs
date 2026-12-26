@@ -11,7 +11,7 @@ namespace WeatherReport.Globe
     /// Turn the view: hold the right button and drag left or right. Tilt: right button, drag up or down.
     /// N: face north with the default tilt again. H: back to the home view.
     /// Far away the camera looks straight down at the globe, north up; close in it tilts forward a little,
-    /// so 3D mountains show. Input over the map-mode bar and the date bar is ignored.
+    /// so 3D mountains show. Input over the map-mode bar, the date bar and the guess box is ignored.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class GlobeCameraController : MonoBehaviour
@@ -54,6 +54,12 @@ namespace WeatherReport.Globe
         private Vector2 lastMouse, lastTurnMouse;
         private bool dragging, turning;
 
+        // A flight started by FlyTo; dragging, zooming or the move keys end it early.
+        private const float FlightAltitude = 90f;
+        private bool flying;
+        private float flightTime, flightSeconds, fromAltitude, toAltitude;
+        private Vector3 fromDirection, toDirection;
+
         private void Awake()
         {
             cam = GetComponent<Camera>();
@@ -63,6 +69,7 @@ namespace WeatherReport.Globe
 
         public void GoHome()
         {
+            flying = false;
             latitude = homeLatitude;
             longitude = homeLongitude;
             altitude = homeAltitude;
@@ -71,21 +78,47 @@ namespace WeatherReport.Globe
             Apply();
         }
 
+        // Glides to a place along the shortest way round the globe. Zooms out a bit first if the view is very close,
+        // because the map can't load fast enough to cross the world near the ground.
+        public void FlyTo(float toLatitude, float toLongitude, float seconds)
+        {
+            fromDirection = GlobeBuilder.LatLonToPosition(latitude, longitude, 1f);
+            toDirection = GlobeBuilder.LatLonToPosition(toLatitude, toLongitude, 1f);
+            fromAltitude = altitude;
+            toAltitude = Mathf.Max(altitude, FlightAltitude);
+            flightTime = 0f;
+            flightSeconds = Mathf.Max(0.01f, seconds);
+            flying = true;
+        }
+
+        private void Fly()
+        {
+            flightTime += Time.deltaTime;
+            float t = Mathf.SmoothStep(0f, 1f, flightTime / flightSeconds);
+            Vector2 now = GlobeBuilder.PositionToLatLon(Vector3.Slerp(fromDirection, toDirection, t));
+            latitude = now.x;
+            longitude = now.y;
+            altitude = Mathf.Lerp(fromAltitude, toAltitude, t);
+            if (flightTime >= flightSeconds) flying = false;
+        }
+
         private void Update()
         {
             Mouse mouse = Mouse.current;
             Keyboard keyboard = Keyboard.current;
+            if (flying) Fly();
 
             if (mouse != null)
             {
                 Vector2 pos = mouse.position.ReadValue();
-                bool overUI = MapModeBar.IsPointerOverAny(pos) || DayNightPanel.IsPointerOverAny(pos);
+                bool overUI = MapModeBar.IsPointerOverAny(pos) || DayNightPanel.IsPointerOverAny(pos) ||
+                              RoundScreen.IsPointerOverAny(pos);
 
                 float scroll = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(scroll) > 0.01f && !overUI)
                     ZoomAt(pos, Mathf.Pow(1f - zoomStep, Mathf.Clamp(scroll, -1f, 1f)));
 
-                if (mouse.leftButton.wasPressedThisFrame && !overUI) { dragging = true; lastMouse = pos; }
+                if (mouse.leftButton.wasPressedThisFrame && !overUI) { dragging = true; flying = false; lastMouse = pos; }
                 if (mouse.leftButton.wasReleasedThisFrame) dragging = false;
                 if (dragging)
                 {
@@ -106,7 +139,7 @@ namespace WeatherReport.Globe
                 }
             }
 
-            if (keyboard != null)
+            if (keyboard != null && !RoundScreen.IsTyping)
             {
                 Vector2 dir = Vector2.zero;
                 if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed) dir.y += 1f;
@@ -128,6 +161,7 @@ namespace WeatherReport.Globe
         /// <param name="screenFraction">Movement as a fraction of the screen height (x = east, y = north).</param>
         private void Rotate(Vector2 screenFraction)
         {
+            flying = false;
             // Degrees of latitude currently visible from the bottom to the top of the screen.
             float visibleHeight = 2f * altitude * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
             float visibleDegrees = Mathf.Min(visibleHeight / GlobeBuilder.Radius * Mathf.Rad2Deg, 120f);
@@ -145,6 +179,7 @@ namespace WeatherReport.Globe
         /// <summary>Zooms so that the place under <paramref name="screenPoint"/> stays under it (like Google Maps).</summary>
         private void ZoomAt(Vector2 screenPoint, float factor)
         {
+            flying = false;
             bool hadTarget = GlobeBuilder.RaycastGlobe(cam.ScreenPointToRay(screenPoint), out Vector3 before);
 
             altitude = Mathf.Clamp(altitude * factor, minAltitude, maxAltitude);

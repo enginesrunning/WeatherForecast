@@ -99,15 +99,29 @@ namespace WeatherReport.Globe
         private readonly Vector3[] samples = new Vector3[9];
         private int inFlight;
         private int meshBuildsThisFrame;
+        private float heightScale;   // globe units per metre of terrain, exaggeration included
 
         /// <summary>Which tile pictures a map mode draws on: political for Political, geographic for all others.</summary>
         public static MapMode PictureMode(MapMode mode) => mode == MapMode.Political ? MapMode.Political : MapMode.Geographic;
 
         private MapMode Pictures => PictureMode(CurrentMode);
 
+        private readonly HashSet<MapMode> lockedModes = new HashSet<MapMode>();
+        public event Action ModeLocksChanged;
+
+        public bool IsModeAvailable(MapMode mode) => !lockedModes.Contains(mode);
+
+        // Locks or unlocks a map mode. Locking the one on screen switches to the geographic map.
+        public void SetModeAvailable(MapMode mode, bool isAvailable)
+        {
+            if (!(isAvailable ? lockedModes.Remove(mode) : lockedModes.Add(mode))) return;
+            if (!isAvailable && CurrentMode == mode) SetMode(MapMode.Geographic);
+            ModeLocksChanged?.Invoke();
+        }
+
         public void SetMode(MapMode mode)
         {
-            if (mode == CurrentMode) return;
+            if (mode == CurrentMode || !IsModeAvailable(mode)) return;
             CurrentMode = mode;
             ModeChanged?.Invoke(mode);
         }
@@ -292,7 +306,8 @@ namespace WeatherReport.Globe
             float t = Mathf.InverseLerp(Mathf.Log(nearAltitude), Mathf.Log(farAltitude), Mathf.Log(altitude));
             float exaggeration = Mathf.Lerp(exaggerationNear, exaggerationFar, t);
             const float earthRadiusMetres = 6_371_000f;
-            Shader.SetGlobalFloat("_GlobeHeightScale", Radius / earthRadiusMetres * exaggeration);
+            heightScale = Radius / earthRadiusMetres * exaggeration;
+            Shader.SetGlobalFloat("_GlobeHeightScale", heightScale);
             Shader.SetGlobalFloat("_GlobeSkirtDepth", skirtDepth);
         }
 
@@ -555,6 +570,33 @@ namespace WeatherReport.Globe
             float lon = Mathf.Atan2(n.x, -n.z) * Mathf.Rad2Deg;
             return new Vector2(lat, lon);
         }
+
+        // Ground height in metres (0 at sea), from the sharpest tile that covers the place.
+        public float GroundHeight(float latitude, float longitude)
+        {
+            if (heightGrid <= 1 || available == null) return 0f;
+            for (int level = maxLevel; level >= 0; level--)
+            {
+                float span = 90f / (1 << level);
+                int row = Mathf.Clamp(Mathf.FloorToInt((90f - latitude) / span), 0, (2 << level) - 1);
+                int col = Mathf.Clamp(Mathf.FloorToInt((longitude + 180f) / span), 0, (4 << level) - 1);
+                long key = Key(level, row, col);
+                if (!available[level].Contains(key)) continue;
+
+                Node n = MakeNode(key);
+                short[] heights = LoadHeights(n);
+                if (heights == null) return 0f;
+                // The file's first row is the northern edge.
+                int i = Mathf.Clamp(Mathf.RoundToInt((longitude - n.west) / span * (heightGrid - 1)), 0, heightGrid - 1);
+                int j = Mathf.Clamp(Mathf.RoundToInt((n.south + span - latitude) / span * (heightGrid - 1)), 0, heightGrid - 1);
+                return Mathf.Max(0f, heights[j * heightGrid + i]);
+            }
+            return 0f;
+        }
+
+        // Where a place is in the world right now, on top of the raised terrain (which changes with the zoom).
+        public Vector3 GroundPosition(float latitude, float longitude, float heightMetres) =>
+            LatLonToPosition(latitude, longitude, Radius + heightMetres * heightScale);
 
         /// <summary>Where a ray hits the globe, if it does.</summary>
         public static bool RaycastGlobe(Ray ray, out Vector3 hit)

@@ -98,6 +98,23 @@ namespace WeatherReport.Weather
             return true;
         }
 
+        // Recorded temperature in degrees C at a place and time (UTC), straight from the data files, so it also works
+        // while the temperature map is hidden. False when that day hasn't been downloaded.
+        public bool TryRead(DateTime utc, float latitude, float longitude, out float celsius)
+        {
+            celsius = 0f;
+            if (index == null) return false;
+            long hour = utc.Ticks / TimeSpan.TicksPerHour;
+            float part = (float)((utc.Ticks % TimeSpan.TicksPerHour) / (double)TimeSpan.TicksPerHour);
+
+            var frame = new ushort[index.width * index.height];
+            if (!ReadFrame(hour, frame)) return false;
+            float value = Bilinear(frame, latitude, longitude);
+            if (part > 0f && ReadFrame(hour + 1, frame)) value = Mathf.Lerp(value, Bilinear(frame, latitude, longitude), part);
+            celsius = value * index.scale + index.offset;
+            return true;
+        }
+
         private void Awake()
         {
             if (globe == null) globe = FindAnyObjectByType<GlobeBuilder>();
@@ -246,6 +263,15 @@ namespace WeatherReport.Weather
 
         private bool LoadFrame(long hour, Texture2D texture, ushort[] data)
         {
+            if (!ReadFrame(hour, data)) return false;
+            texture.LoadRawTextureData(buffer);
+            texture.Apply(false, false);
+            return true;
+        }
+
+        // Reads one hourly frame from its day file into data (and leaves the raw bytes in buffer).
+        private bool ReadFrame(long hour, ushort[] data)
+        {
             var start = new DateTime(hour * TimeSpan.TicksPerHour, DateTimeKind.Utc);
             string day = start.ToString("yyyy-MM-dd");
             if (!days.Contains(day)) return false;
@@ -272,8 +298,6 @@ namespace WeatherReport.Weather
                 return false;
             }
 
-            texture.LoadRawTextureData(buffer);
-            texture.Apply(false, false);
             Buffer.BlockCopy(buffer, 0, data, 0, frameBytes);
             return true;
         }

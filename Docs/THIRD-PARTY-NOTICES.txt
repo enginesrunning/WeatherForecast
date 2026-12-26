@@ -16,3 +16,17 @@ ETOPO 2022 15 Arc-Second Global Relief Model
   Licence: Free for any scientific, personal or commercial use.
   Citation: NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global
             Relief Model. NOAA National Centers for Environmental Information. DOI: 10.25921/fd45-gt74
+
+Twemoji
+  Data:    Country flag emojis, version 15
+  Used in: Assets/_Project/Resources/UI/flags.png
+  Licence: CC-BY 4.0, https://creativecommons.org/licenses/by/4.0/ (cropped and put together in one picture)
+           Copyright Twitter, Inc and other contributors
+  Source:  https://github.com/twitter/twemoji
+
+Time zones
+  Data:    Which time zone each pin place is in (timezonefinder, borders from timezone-boundary-builder),
+           and the zones' UTC offsets (IANA time zone database, public domain)
+  Used in: Assets/_Project/Resources/Game/places.json
+  Licence: Time zone borders contain data from OpenStreetMap contributors, Open Database Licence (ODbL).
+  Source:  https://github.com/evansiroky/timezone-boundary-builder, https://www.iana.org/time-zones

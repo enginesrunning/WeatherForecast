@@ -36,6 +36,8 @@ namespace WeatherReport.UI
         private DateTime shownDate = DateTime.MinValue;
         private bool shownPlaying;
         private int shownSpeed = -1;
+        private readonly List<VisualElement> timeControls = new List<VisualElement>();   // pause button and speed
+        private bool shownHeld;
 
         /// <summary>True when the screen point (Input System coordinates, origin bottom-left) is over any date bar.</summary>
         public static bool IsPointerOverAny(Vector2 screenPoint)
@@ -77,7 +79,7 @@ namespace WeatherReport.UI
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame) clock.TogglePlay();
+            if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !RoundScreen.IsTyping) clock.TogglePlay();
             Refresh();
         }
 
@@ -158,14 +160,26 @@ namespace WeatherReport.UI
             }
 
             bar.Add(MakeButton("+", clock.SpeedUp));
+
+            timeControls.Clear();
+            foreach (VisualElement element in bar.Children())
+                if (element != dateButton) timeControls.Add(element);
         }
 
         private void Refresh()
         {
             if (bar == null) return;
 
+            // During a round the clock can't be paused or sped up, so the bar shows only the date.
+            if (clock.Held != shownHeld)
+            {
+                shownHeld = clock.Held;
+                foreach (VisualElement element in timeControls)
+                    element.style.display = shownHeld ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
             DateTime date = clock.TimeUtc.Date;
-            bool playing = clock.IsPlaying;
+            bool playing = clock.IsPlaying || clock.Held;
             if (date != shownDate || playing != shownPlaying)
             {
                 shownDate = date;

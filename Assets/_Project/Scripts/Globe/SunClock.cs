@@ -50,6 +50,9 @@ namespace WeatherReport.Globe
         private int speed;
         private bool playing;
         private bool animating;
+        private DateTime StartTime =>
+            new DateTime(startYear, startMonth, Mathf.Min(startDay, DateTime.DaysInMonth(startYear, startMonth)),
+                         0, 0, 0, DateTimeKind.Utc).AddHours(startHourUtc);
         private DateTime animFrom, animTo;
         private float animSeconds, animElapsed;
         private Texture2D nightLights;
@@ -96,14 +99,27 @@ namespace WeatherReport.Globe
         /// <summary>Unit vector from the globe's centre towards the sun, in world space.</summary>
         public Vector3 SunDirection { get; private set; }
 
+        // While a round is on, the round decides when time moves: Play and Pause (date bar, Space) do nothing.
+        public bool Held { get; private set; }
+
+        // Hands the clock to a round: back to the start date, standing still. Only AnimateTo moves it from then on.
+        public void HoldAtStart()
+        {
+            Held = true;
+            playing = false;
+            TimeUtc = StartTime;
+        }
+
         public void Play()
         {
+            if (Held) return;
             animating = false;
             playing = true;
         }
 
         public void Pause()
         {
+            if (Held) return;
             playing = false;
             animating = false;
         }
@@ -155,8 +171,7 @@ namespace WeatherReport.Globe
 
         private void Awake()
         {
-            time = new DateTime(startYear, startMonth, Mathf.Min(startDay, DateTime.DaysInMonth(startYear, startMonth)),
-                                0, 0, 0, DateTimeKind.Utc).AddHours(startHourUtc);
+            time = StartTime;
             Speed = startSpeed;
 
             nightLights = Resources.Load<Texture2D>("Globe/NightLights");

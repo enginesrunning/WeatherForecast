@@ -68,27 +68,49 @@ namespace WeatherReport.UI
             // Built in Start so the UIDocument has created its root first.
             Build(GetComponent<UIDocument>().rootVisualElement);
             globe.ModeChanged += Highlight;
+            globe.ModeLocksChanged += ShowLocks;
+            ShowLocks();
             Highlight(globe.CurrentMode);
         }
 
         private void OnDisable()
         {
             Instances.Remove(this);
-            if (globe != null) globe.ModeChanged -= Highlight;
+            if (globe == null) return;
+            globe.ModeChanged -= Highlight;
+            globe.ModeLocksChanged -= ShowLocks;
         }
 
         private void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard == null) return;
+            if (keyboard == null || RoundScreen.IsTyping) return;
 
             Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9 };
             for (int i = 0; i < entries.Length && i < digits.Length; i++)
                 if (keyboard[digits[i]].wasPressedThisFrame) globe.SetMode(entries[i].mode);
 
-            int current = Array.FindIndex(entries, e => e.mode == globe.CurrentMode);
-            if (keyboard.qKey.wasPressedThisFrame) globe.SetMode(entries[(current - 1 + entries.Length) % entries.Length].mode);
-            if (keyboard.eKey.wasPressedThisFrame) globe.SetMode(entries[(current + 1) % entries.Length].mode);
+            if (keyboard.qKey.wasPressedThisFrame) Step(-1);
+            if (keyboard.eKey.wasPressedThisFrame) Step(1);
+        }
+
+        // Goes to the next (1) or previous (-1) mode, skipping locked ones.
+        private void Step(int direction)
+        {
+            int i = Array.FindIndex(entries, e => e.mode == globe.CurrentMode);
+            for (int tries = 0; tries < entries.Length; tries++)
+            {
+                i = (i + direction + entries.Length) % entries.Length;
+                if (!globe.IsModeAvailable(entries[i].mode)) continue;
+                globe.SetMode(entries[i].mode);
+                return;
+            }
+        }
+
+        private void ShowLocks()
+        {
+            for (int i = 0; i < buttons.Count; i++)
+                buttons[i].style.opacity = globe.IsModeAvailable(entries[i].mode) ? 1f : 0.25f;
         }
 
         private void Build(VisualElement root)
@@ -145,7 +167,7 @@ namespace WeatherReport.UI
                     button.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 }
 
-                button.RegisterCallback<PointerEnterEvent>(_ => { tooltip.text = hint; tooltip.style.display = DisplayStyle.Flex; });
+                button.RegisterCallback<PointerEnterEvent>(_ => { tooltip.text = globe.IsModeAvailable(entry.mode) ? hint : $"{entry.displayName}: locked while you guess"; tooltip.style.display = DisplayStyle.Flex; });
                 button.RegisterCallback<PointerLeaveEvent>(_ => tooltip.style.display = DisplayStyle.None);
                 buttons.Add(button);
                 bar.Add(button);

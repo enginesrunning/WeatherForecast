@@ -1,11 +1,12 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using WeatherReport.Game;
 
 namespace WeatherReport.Menu
 {
     // The main menu: New Game, Load, Exit. It lives in its own scene (Assets/Scenes/MainMenu.unity);
-    // New Game loads the Globe scene, which runs exactly as before.
+    // New Game loads the Globe scene and starts a round on it.
     [RequireComponent(typeof(UIDocument))]
     public class MainMenu : MonoBehaviour
     {
@@ -68,7 +69,18 @@ namespace WeatherReport.Menu
             panel.Add(MakeButton("Exit", Exit));
         }
 
-        private void NewGame() => SceneManager.LoadScene(gameScene);
+        private void NewGame()
+        {
+            SceneManager.sceneLoaded += StartRound;
+            SceneManager.LoadScene(gameScene);
+        }
+
+        // Runs once, when the globe has loaded. Playing the Globe scene directly skips this and leaves the globe free.
+        private static void StartRound(Scene scene, LoadSceneMode mode)
+        {
+            SceneManager.sceneLoaded -= StartRound;
+            RoundController.StartNew();
+        }
 
         private static void Exit()
         {
