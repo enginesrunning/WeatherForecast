@@ -27,8 +27,8 @@ namespace WeatherReport.UI
         private const float CardWidth = 310f, PinWidth = 30f, PinHeight = 42f;
         private const float TopMargin = 130f;      // keeps the cards clear of the date bar and the timer
 
-        private VisualElement root, timerBox, pin, cards, guessCard;
-        private Label word, notice, timerLabel, timerText, country, localTime, message;
+        private VisualElement root, timerBox, pin, cards, guessCard, guessRow;
+        private Label word, notice, timerLabel, timerText, country, localTime, actualTemperature, message;
         private Button showPin, placeGuess;
         private Image flag;
         private TextField field;
@@ -139,6 +139,9 @@ namespace WeatherReport.UI
             field.focusable = true;
             placeGuess.style.display = DisplayStyle.Flex;
             field.SetValueWithoutNotify("");
+            guessRow.style.display = DisplayStyle.Flex;
+            actualTemperature.style.display = DisplayStyle.None;
+            message.style.fontSize = 13;
             ShowMessage(GuessCheck.Empty, 0);
             guessCard.style.display = DisplayStyle.Flex;
             FocusField();
@@ -161,10 +164,23 @@ namespace WeatherReport.UI
 
         public void ShowResult(bool won, int? playerGuess, int actual)
         {
-            string said = playerGuess.HasValue ? $"You guessed {playerGuess} °C." : "There was no valid guess in time.";
-            message.text = $"{(won ? "Correct!" : "Not close enough.")} It was {actual} °C. {said}";
-            if (!playerGuess.HasValue) message.text = $"{said} It was {actual} °C.";
-            message.style.color = won ? Good : Warning;
+            // The recorded temperature takes the place of the input row.
+            guessRow.style.display = DisplayStyle.None;
+            actualTemperature.style.display = DisplayStyle.Flex;
+            actualTemperature.text = $"Actual: {actual} °C";
+            actualTemperature.style.color = won ? Good : Warning;
+
+            message.style.fontSize = 16;
+            message.style.color = Color.white;
+            if (!playerGuess.HasValue)
+            {
+                message.text = "You didn't place a valid guess in time.";
+            }
+            else
+            {
+                int off = Math.Abs(playerGuess.Value - actual);
+                message.text = $"You guessed {playerGuess} °C, " + (off == 0 ? "exactly right!" : off == 1 ? "1 degree off." : $"{off} degrees off.");
+            }
             SetBorder(guessCard, won ? Good : Warning, 2);
         }
 
@@ -358,15 +374,15 @@ namespace WeatherReport.UI
             guessCard.style.display = DisplayStyle.None;
             cards.Add(guessCard);
 
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.alignItems = Align.Center;
-            guessCard.Add(row);
+            guessRow = new VisualElement();
+            guessRow.style.flexDirection = FlexDirection.Row;
+            guessRow.style.alignItems = Align.Center;
+            guessCard.Add(guessRow);
 
             Label title = MakeLabel(16, Color.white, FontStyle.Bold);
             title.text = "Your guess";
             title.style.flexGrow = 1;
-            row.Add(title);
+            guessRow.Add(title);
 
             field = new TextField { maxLength = 12 };
             field.style.width = 90;
@@ -381,17 +397,22 @@ namespace WeatherReport.UI
             SetBorder(input, new Color(1f, 1f, 1f, 0.3f), 1);
             SetRadius(input, 4);
             field.RegisterValueChangedCallback(change => OnTyped(change.newValue));
-            row.Add(field);
+            guessRow.Add(field);
 
             Label unit = MakeLabel(16, Color.white, FontStyle.Bold);
             unit.text = "°C";
             unit.style.marginLeft = 6;
-            row.Add(unit);
+            guessRow.Add(unit);
 
             placeGuess = MakeButton("OK", PlaceGuess);
             placeGuess.style.width = 50;
             placeGuess.style.height = 34;
-            row.Add(placeGuess);
+            guessRow.Add(placeGuess);
+
+            actualTemperature = MakeLabel(32, Color.white, FontStyle.Bold);
+            actualTemperature.style.unityTextAlign = TextAnchor.MiddleCenter;
+            actualTemperature.style.display = DisplayStyle.None;
+            guessCard.Add(actualTemperature);
 
             message = MakeLabel(13, Soft);
             message.style.whiteSpace = WhiteSpace.Normal;
